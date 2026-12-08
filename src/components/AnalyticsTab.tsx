@@ -84,7 +84,6 @@ export default function AnalyticsTab({
   const stats = useMemo(() => {
     let income = 0;
     let expense = 0;
-    let regularExpense = 0;
     let investment = 0;
     let tithedAmount = 0;
 
@@ -94,23 +93,19 @@ export default function AnalyticsTab({
         if (t.isTithed) {
           tithedAmount += t.amount * 0.2;
         }
+      } else if (t.isInvestment) {
+        investment += t.amount;
       } else {
         expense += t.amount;
-        if (t.isInvestment) {
-          investment += t.amount;
-        } else {
-          regularExpense += t.amount;
-        }
       }
     });
 
     return {
       income,
       expense,
-      regularExpense,
       investment,
       tithedAmount,
-      balance: income - expense - tithedAmount,
+      balance: income - expense - investment - tithedAmount,
     };
   }, [filteredTxs]);
 
@@ -132,7 +127,8 @@ export default function AnalyticsTab({
   }, [filteredTxs, sortField, sortOrder]);
 
   const incomesList = sortedTxs.filter((t) => t.type === "income");
-  const expensesList = sortedTxs.filter((t) => t.type === "expense");
+  const expensesList = sortedTxs.filter((t) => t.type === "expense" && !t.isInvestment);
+  const investmentsList = sortedTxs.filter((t) => t.type === "expense" && !!t.isInvestment);
 
   const formatMonth = (ym: string) => {
     if (ym === "ALL") return "כל החודשים";
@@ -152,6 +148,27 @@ export default function AnalyticsTab({
       "נובמבר",
       "דצמבר",
     ][parseInt(month, 10) - 1];
+    return `${mName} ${year}`;
+  };
+
+  const formatShortMonth = (ym: string) => {
+    if (!ym || !ym.includes("-")) return ym;
+    const [year, month] = ym.split("-");
+    const shortNames = [
+      "ינו׳",
+      "פבר׳",
+      "מרץ",
+      "אפר׳",
+      "מאי",
+      "יוני",
+      "יולי",
+      "אוג׳",
+      "ספט׳",
+      "אוק׳",
+      "נוב׳",
+      "דצמ׳",
+    ];
+    const mName = shortNames[parseInt(month, 10) - 1] || month;
     return `${mName} ${year}`;
   };
 
@@ -192,7 +209,7 @@ export default function AnalyticsTab({
 
       if (activeGraphMetric === "income" && t.type === "income") {
         monthMap.set(ym, current + t.amount);
-      } else if (activeGraphMetric === "expense" && t.type === "expense") {
+      } else if (activeGraphMetric === "expense" && t.type === "expense" && !t.isInvestment) {
         monthMap.set(ym, current + t.amount);
       } else if (activeGraphMetric === "investment" && t.type === "expense" && t.isInvestment) {
         monthMap.set(ym, current + t.amount);
@@ -562,6 +579,15 @@ export default function AnalyticsTab({
             {renderTable(expensesList, false)}
           </div>
         </div>
+
+        {investmentsList.length > 0 && (
+          <div className="pt-2">
+            <h4 className="font-bold text-indigo-700 flex items-center gap-2 bg-indigo-50 w-fit px-3 py-1 rounded-lg">
+              <TrendingUp className="w-4 h-4" /> השקעות ({investmentsList.length})
+            </h4>
+            {renderTable(investmentsList, false)}
+          </div>
+        )}
       </div>
 
       {/* Graph Modal - Trend across all months */}
@@ -646,306 +672,427 @@ export default function AnalyticsTab({
               </div>
             </div>
 
-            {/* Visual Chart Section (Switchable between Continuous Line & Bar Column Chart) */}
-            <div className="bg-slate-900 text-white p-4 sm:p-6 rounded-3xl shadow-inner my-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs text-zinc-400 border-b border-zinc-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <span>סדר כרונולוגי חודשי</span>
-                  {hoveredEntryIndex !== null && graphData.entries[hoveredEntryIndex] && (
-                    <span className="text-white font-mono font-bold bg-indigo-600/60 px-2 py-0.5 rounded-md border border-indigo-500/50">
-                      {graphData.entries[hoveredEntryIndex].monthLabel}: {formatCurrency(graphData.entries[hoveredEntryIndex].amount, settings.currency)}
-                    </span>
-                  )}
-                </div>
+            {/* Visual Chart Section - Google Finance / Currency Style */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 my-5 shadow-xs">
+              {(() => {
+                const entries = graphData.entries;
+                const N = entries.length;
+                const activeIdx =
+                  hoveredEntryIndex !== null && hoveredEntryIndex >= 0 && hoveredEntryIndex < N
+                    ? hoveredEntryIndex
+                    : N - 1;
+                const activeEntry = N > 0 ? entries[activeIdx] : null;
+                const prevEntry = activeIdx > 0 ? entries[activeIdx - 1] : null;
 
-                <div className="flex items-center gap-1 bg-zinc-800/90 p-1 rounded-xl border border-zinc-700/60">
-                  <button
-                    type="button"
-                    onClick={() => setGraphViewMode("line")}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      graphViewMode === "line"
-                        ? "bg-indigo-600 text-white shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                    title="גרף רציף"
-                  >
-                    <LineChart className="w-3.5 h-3.5" />
-                    <span>גרף רציף</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGraphViewMode("bar")}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      graphViewMode === "bar"
-                        ? "bg-indigo-600 text-white shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                    title="תרשים עמודות"
-                  >
-                    <BarChart3 className="w-3.5 h-3.5" />
-                    <span>עמודות</span>
-                  </button>
-                </div>
-              </div>
+                const delta = activeEntry && prevEntry ? activeEntry.amount - prevEntry.amount : 0;
+                const deltaPct =
+                  activeEntry && prevEntry && Math.abs(prevEntry.amount) > 0
+                    ? (delta / Math.abs(prevEntry.amount)) * 100
+                    : null;
 
-              {graphData.entries.length === 0 ? (
-                <div className="py-12 text-center text-zinc-500 text-sm">אין נתונים זמינים.</div>
-              ) : graphViewMode === "line" ? (
-                <div className="w-full pt-1 pb-2">
-                  {(() => {
-                    const N = graphData.entries.length;
-                    const amounts = graphData.entries.map((e) => e.amount);
-                    const isBalance = activeGraphMetric === "balance";
-                    const minVal = isBalance ? Math.min(0, ...amounts) : 0;
-                    const maxVal = Math.max(...amounts, 1);
-                    const range = maxVal - minVal || 1;
+                // Google Finance semantic palette
+                const googleColor =
+                  activeGraphMetric === "expense"
+                    ? "#d93025" // Google Red
+                    : activeGraphMetric === "investment" || activeGraphMetric === "tithe"
+                      ? "#1a73e8" // Google Blue
+                      : activeGraphMetric === "balance" && activeEntry && activeEntry.amount < 0
+                        ? "#d93025"
+                        : "#188038"; // Google Green
 
-                    const svgWidth = 600;
-                    const svgHeight = 220;
-                    const padLeft = 45;
-                    const padRight = 35;
-                    const padTop = 22;
-                    const padBottom = 35;
-                    const plotW = svgWidth - padLeft - padRight;
-                    const plotH = svgHeight - padTop - padBottom;
+                const isPositiveDelta = delta >= 0;
 
-                    const points = graphData.entries.map((entry, idx) => {
-                      const x = N === 1 ? padLeft + plotW / 2 : padLeft + (idx / (N - 1)) * plotW;
-                      const y = padTop + ((maxVal - entry.amount) / range) * plotH;
-                      return { x, y, entry, idx };
-                    });
-
-                    const zeroY = Math.min(
-                      Math.max(padTop + ((maxVal - 0) / range) * plotH, padTop),
-                      padTop + plotH,
-                    );
-
-                    let linePath = "";
-                    if (points.length === 1) {
-                      linePath = `M ${points[0].x - 25} ${points[0].y} L ${points[0].x + 25} ${points[0].y}`;
-                    } else if (points.length > 1) {
-                      linePath = `M ${points[0].x} ${points[0].y}`;
-                      for (let i = 1; i < points.length; i++) {
-                        const prev = points[i - 1];
-                        const curr = points[i];
-                        const cpx1 = prev.x + (curr.x - prev.x) / 2;
-                        const cpy1 = prev.y;
-                        const cpx2 = prev.x + (curr.x - prev.x) / 2;
-                        const cpy2 = curr.y;
-                        linePath += ` C ${cpx1} ${cpy1}, ${cpx2} ${cpy2}, ${curr.x} ${curr.y}`;
-                      }
-                    }
-
-                    const areaPath =
-                      points.length > 1
-                        ? `${linePath} L ${points[points.length - 1].x} ${zeroY} L ${points[0].x} ${zeroY} Z`
-                        : "";
-
-                    const colorHex =
-                      activeGraphMetric === "income"
-                        ? "#10b981"
-                        : activeGraphMetric === "expense"
-                          ? "#f43f5e"
-                          : activeGraphMetric === "investment"
-                            ? "#818cf8"
-                            : activeGraphMetric === "tithe"
-                              ? "#a78bfa"
-                              : "#14b8a6";
-
-                    return (
-                      <svg
-                        viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-                        className="w-full h-52 sm:h-60 overflow-visible"
-                      >
-                        <defs>
-                          <linearGradient id="metricAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor={colorHex} stopOpacity="0.45" />
-                            <stop offset="100%" stopColor={colorHex} stopOpacity="0.02" />
-                          </linearGradient>
-                        </defs>
-
-                        {/* Grid lines (horizontal) */}
-                        {[0, 0.33, 0.66, 1].map((pct, gIdx) => {
-                          const gy = padTop + pct * plotH;
-                          const gVal = maxVal - pct * range;
-                          return (
-                            <g key={gIdx}>
-                              <line
-                                x1={padLeft}
-                                y1={gy}
-                                x2={svgWidth - padRight}
-                                y2={gy}
-                                stroke="#334155"
-                                strokeDasharray="3 3"
-                                strokeWidth="1"
-                              />
-                              <text
-                                x={padLeft - 6}
-                                y={gy + 3}
-                                textAnchor="end"
-                                fill="#64748b"
-                                fontSize="10"
-                                fontFamily="monospace"
+                return (
+                  <>
+                    {/* Google-style Top Readout + View Mode Switcher */}
+                    <div className="flex flex-wrap items-start justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
+                      <div>
+                        {activeEntry ? (
+                          <div>
+                            <div className="flex items-baseline gap-2.5 flex-wrap">
+                              <span
+                                className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums"
+                                dir="ltr"
                               >
-                                {gVal >= 1000 ? `${Math.round(gVal / 1000)}k` : Math.round(gVal)}
-                              </text>
-                            </g>
-                          );
-                        })}
-
-                        {/* Area Fill */}
-                        {areaPath && (
-                          <path
-                            d={areaPath}
-                            fill="url(#metricAreaGrad)"
-                            className="transition-all duration-300"
-                          />
+                                {formatCurrency(activeEntry.amount, settings.currency)}
+                              </span>
+                              {prevEntry && (
+                                <span
+                                  className={`inline-flex items-center gap-1 text-xs sm:text-sm font-semibold tabular-nums ${
+                                    activeGraphMetric === "expense"
+                                      ? delta <= 0
+                                        ? "text-[#188038]"
+                                        : "text-[#d93025]"
+                                      : isPositiveDelta
+                                        ? "text-[#188038]"
+                                        : "text-[#d93025]"
+                                  }`}
+                                  dir="ltr"
+                                >
+                                  <span>
+                                    {delta >= 0 ? "+" : ""}
+                                    {formatCurrency(delta, settings.currency)}
+                                  </span>
+                                  {deltaPct !== null && (
+                                    <span>
+                                      ({delta >= 0 ? "+" : ""}
+                                      {deltaPct.toFixed(1)}%)
+                                    </span>
+                                  )}
+                                  <span>{delta >= 0 ? "↑" : "↓"}</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                              <span className="font-medium text-slate-700">{activeEntry.monthLabel}</span>
+                              {prevEntry && (
+                                <span>• לעומת {prevEntry.monthLabel}</span>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-sm text-slate-500">אין נתונים להצגה</div>
                         )}
+                      </div>
 
-                        {/* Continuous Trend Line */}
-                        {linePath && (
-                          <path
-                            d={linePath}
-                            fill="none"
-                            stroke={colorHex}
-                            strokeWidth="3.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="drop-shadow-md"
-                          />
-                        )}
+                      <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+                        <button
+                          type="button"
+                          onClick={() => setGraphViewMode("line")}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            graphViewMode === "line"
+                              ? "bg-white text-[#1a73e8] shadow-xs ring-1 ring-slate-200/80"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                          title="גרף רציף"
+                        >
+                          <LineChart className="w-3.5 h-3.5" />
+                          <span>גרף מניה</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setGraphViewMode("bar")}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            graphViewMode === "bar"
+                              ? "bg-white text-[#1a73e8] shadow-xs ring-1 ring-slate-200/80"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                          title="תרשים עמודות"
+                        >
+                          <BarChart3 className="w-3.5 h-3.5" />
+                          <span>עמודות</span>
+                        </button>
+                      </div>
+                    </div>
 
-                        {/* Interactive Data Points */}
-                        {points.map((pt) => {
-                          const isHovered = hoveredEntryIndex === pt.idx;
+                    {N === 0 ? (
+                      <div className="py-12 text-center text-slate-400 text-sm">אין נתונים זמינים.</div>
+                    ) : graphViewMode === "line" ? (
+                      <div className="w-full pt-2 pb-1 select-none" dir="ltr">
+                        {(() => {
+                          const amounts = entries.map((e) => e.amount);
+                          const isBalance = activeGraphMetric === "balance";
+                          const rawMin = Math.min(...amounts);
+                          const rawMax = Math.max(...amounts);
+
+                          // Add Google-like vertical breathing room
+                          const minVal = isBalance
+                            ? Math.min(0, rawMin)
+                            : rawMin > 0 && N > 1
+                              ? Math.max(0, rawMin - (rawMax - rawMin) * 0.2)
+                              : 0;
+                          const maxVal = Math.max(rawMax + (rawMax - minVal) * 0.12, minVal + 1);
+                          const range = maxVal - minVal || 1;
+
+                          const svgWidth = 620;
+                          const svgHeight = 230;
+                          const padLeft = 52;
+                          const padRight = 18;
+                          const padTop = 28;
+                          const padBottom = 32;
+                          const plotW = svgWidth - padLeft - padRight;
+                          const plotH = svgHeight - padTop - padBottom;
+
+                          const points = entries.map((entry, idx) => {
+                            const x = N === 1 ? padLeft + plotW / 2 : padLeft + (idx / (N - 1)) * plotW;
+                            const y = padTop + ((maxVal - entry.amount) / range) * plotH;
+                            return { x, y, entry, idx };
+                          });
+
+                          const baselineY = padTop + plotH;
+
+                          // Crisp Google-style straight polyline segments
+                          const linePath =
+                            points.length === 1
+                              ? `M ${points[0].x - 40} ${points[0].y} L ${points[0].x + 40} ${points[0].y}`
+                              : points.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(" ");
+
+                          const areaPath =
+                            points.length > 1
+                              ? `${linePath} L ${points[points.length - 1].x.toFixed(2)} ${baselineY} L ${points[0].x.toFixed(2)} ${baselineY} Z`
+                              : "";
+
+                          const activePt = points[activeIdx];
+                          const showAllLabels = N <= 7;
+                          const labelStep = Math.max(1, Math.ceil(N / 6));
+
+                          const handleScrub = (clientX: number, el: SVGSVGElement) => {
+                            const rect = el.getBoundingClientRect();
+                            if (!rect.width) return;
+                            const svgX = ((clientX - rect.left) / rect.width) * svgWidth;
+                            let bestIdx = 0;
+                            let bestDist = Infinity;
+                            points.forEach((pt) => {
+                              const d = Math.abs(pt.x - svgX);
+                              if (d < bestDist) {
+                                bestDist = d;
+                                bestIdx = pt.idx;
+                              }
+                            });
+                            setHoveredEntryIndex(bestIdx);
+                          };
+
+                          // Reference dotted line at first data point (like Google's Previous Close)
+                          const firstY = points[0]?.y;
+
                           return (
-                            <g
-                              key={pt.entry.month}
-                              className="cursor-pointer group"
-                              onMouseEnter={() => setHoveredEntryIndex(pt.idx)}
+                            <svg
+                              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                              className="w-full h-56 sm:h-64 overflow-visible cursor-crosshair touch-none"
+                              onMouseMove={(e) => handleScrub(e.clientX, e.currentTarget)}
                               onMouseLeave={() => setHoveredEntryIndex(null)}
+                              onTouchMove={(e) => {
+                                if (e.touches[0]) {
+                                  handleScrub(e.touches[0].clientX, e.currentTarget);
+                                }
+                              }}
+                              onTouchEnd={() => setHoveredEntryIndex(null)}
                             >
-                              {/* Hover vertical guide line */}
-                              {isHovered && (
+                              <defs>
+                                <linearGradient id="googleChartAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                  <stop offset="0%" stopColor={googleColor} stopOpacity="0.22" />
+                                  <stop offset="85%" stopColor={googleColor} stopOpacity="0.03" />
+                                  <stop offset="100%" stopColor={googleColor} stopOpacity="0" />
+                                </linearGradient>
+                              </defs>
+
+                              {/* Subtle Horizontal Grid Lines */}
+                              {[0, 0.33, 0.66, 1].map((pct, gIdx) => {
+                                const gy = padTop + pct * plotH;
+                                const gVal = maxVal - pct * range;
+                                return (
+                                  <g key={gIdx}>
+                                    <line
+                                      x1={padLeft}
+                                      y1={gy}
+                                      x2={svgWidth - padRight}
+                                      y2={gy}
+                                      stroke="#f1f5f9"
+                                      strokeWidth="1"
+                                    />
+                                    <text
+                                      x={padLeft - 8}
+                                      y={gy + 3.5}
+                                      textAnchor="end"
+                                      fill="#70757a"
+                                      fontSize="10.5"
+                                      fontFamily="ui-sans-serif, system-ui, sans-serif"
+                                    >
+                                      {Math.abs(gVal) >= 1000
+                                        ? `${(gVal / 1000).toFixed(gVal % 1000 === 0 ? 0 : 1)}k`
+                                        : Math.round(gVal)}
+                                    </text>
+                                  </g>
+                                );
+                              })}
+
+                              {/* Google-style dotted reference baseline */}
+                              {N > 1 && firstY !== undefined && (
                                 <line
-                                  x1={pt.x}
-                                  y1={padTop}
-                                  x2={pt.x}
-                                  y2={padTop + plotH}
-                                  stroke={colorHex}
-                                  strokeWidth="1.5"
-                                  strokeDasharray="2 2"
-                                  opacity="0.8"
+                                  x1={padLeft}
+                                  y1={firstY}
+                                  x2={svgWidth - padRight}
+                                  y2={firstY}
+                                  stroke="#cbd5e1"
+                                  strokeDasharray="3 3"
+                                  strokeWidth="1"
                                 />
                               )}
 
-                              {/* Invisible hit box for easier hover */}
-                              <circle
-                                cx={pt.x}
-                                cy={pt.y}
-                                r={14}
-                                fill="transparent"
+                              {/* Soft Translucent Area Under Line */}
+                              {areaPath && (
+                                <path
+                                  d={areaPath}
+                                  fill="url(#googleChartAreaGrad)"
+                                />
+                              )}
+
+                              {/* Sharp Crisp Google Stock Line */}
+                              {linePath && (
+                                <path
+                                  d={linePath}
+                                  fill="none"
+                                  stroke={googleColor}
+                                  strokeWidth="2.5"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              )}
+
+                              {/* Subtle Small Dots on Vertices if few points */}
+                              {N <= 10 &&
+                                points.map((pt) => (
+                                  <circle
+                                    key={pt.entry.month}
+                                    cx={pt.x}
+                                    cy={pt.y}
+                                    r={2.5}
+                                    fill={googleColor}
+                                    opacity={hoveredEntryIndex === pt.idx ? 1 : 0.45}
+                                  />
+                                ))}
+
+                              {/* Active Crosshair & Floating Google Tooltip */}
+                              {activePt && (
+                                <g className="pointer-events-none">
+                                  {hoveredEntryIndex !== null && (
+                                    <line
+                                      x1={activePt.x}
+                                      y1={padTop - 4}
+                                      x2={activePt.x}
+                                      y2={baselineY}
+                                      stroke="#9aa0a6"
+                                      strokeWidth="1"
+                                      strokeDasharray="3 3"
+                                    />
+                                  )}
+
+                                  {/* Outer Halo */}
+                                  <circle
+                                    cx={activePt.x}
+                                    cy={activePt.y}
+                                    r={10}
+                                    fill={googleColor}
+                                    fillOpacity="0.18"
+                                  />
+                                  {/* Active Dot */}
+                                  <circle
+                                    cx={activePt.x}
+                                    cy={activePt.y}
+                                    r={5}
+                                    fill={googleColor}
+                                    stroke="#ffffff"
+                                    strokeWidth="2"
+                                  />
+
+                                  {/* Floating Tooltip Pill when scrubbing */}
+                                  {hoveredEntryIndex !== null && (() => {
+                                    const tipW = 156;
+                                    const tipH = 26;
+                                    const clampedX = Math.min(
+                                      Math.max(activePt.x - tipW / 2, padLeft),
+                                      svgWidth - padRight - tipW,
+                                    );
+                                    return (
+                                      <g transform={`translate(${clampedX}, 0)`}>
+                                        <rect
+                                          x={0}
+                                          y={0}
+                                          width={tipW}
+                                          height={tipH}
+                                          rx={6}
+                                          fill="#202124"
+                                        />
+                                        <text
+                                          x={tipW / 2}
+                                          y={17}
+                                          textAnchor="middle"
+                                          fill="#ffffff"
+                                          fontSize="11"
+                                          fontWeight="600"
+                                          fontFamily="ui-sans-serif, system-ui, sans-serif"
+                                        >
+                                          {formatCurrency(activePt.entry.amount, settings.currency)} • {formatShortMonth(activePt.entry.month)}
+                                        </text>
+                                      </g>
+                                    );
+                                  })()}
+                                </g>
+                              )}
+
+                              {/* X-Axis Month Labels */}
+                              {points.map((pt) => {
+                                if (!showAllLabels && pt.idx % labelStep !== 0 && pt.idx !== N - 1) {
+                                  return null;
+                                }
+                                return (
+                                  <text
+                                    key={pt.entry.month}
+                                    x={pt.x}
+                                    y={svgHeight - 8}
+                                    textAnchor="middle"
+                                    fill={hoveredEntryIndex === pt.idx ? "#202124" : "#70757a"}
+                                    fontSize="10.5"
+                                    fontWeight={hoveredEntryIndex === pt.idx ? "700" : "400"}
+                                    fontFamily="ui-sans-serif, system-ui, sans-serif"
+                                  >
+                                    {formatShortMonth(pt.entry.month)}
+                                  </text>
+                                );
+                              })}
+                            </svg>
+                          );
+                        })()}
+                      </div>
+                    ) : (
+                      <div className="flex items-end gap-2 sm:gap-4 h-48 sm:h-56 pt-6 pb-2 px-1 overflow-x-auto no-scrollbar">
+                        {entries.map((entry, idx) => {
+                          const maxVal = Math.max(graphData.maxEntry.amount, 1);
+                          const heightPercent = Math.max(
+                            Math.round((Math.abs(entry.amount) / maxVal) * 100),
+                            entry.amount > 0 ? 8 : 4,
+                          );
+
+                          const barBg =
+                            activeGraphMetric === "expense"
+                              ? "bg-[#d93025]"
+                              : activeGraphMetric === "investment" || activeGraphMetric === "tithe"
+                                ? "bg-[#1a73e8]"
+                                : entry.amount >= 0
+                                  ? "bg-[#188038]"
+                                  : "bg-[#d93025]";
+
+                          return (
+                            <div
+                              key={entry.month}
+                              onMouseEnter={() => setHoveredEntryIndex(idx)}
+                              onMouseLeave={() => setHoveredEntryIndex(null)}
+                              className="flex-1 flex flex-col items-center justify-end h-full min-w-[45px] sm:min-w-[55px] group relative cursor-pointer"
+                            >
+                              <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-8 bg-[#202124] text-white text-[11px] font-medium px-2.5 py-1 rounded-md shadow pointer-events-none whitespace-nowrap z-20 tabular-nums">
+                                {formatCurrency(entry.amount, settings.currency)}
+                              </div>
+
+                              <span className="text-[10px] text-slate-500 mb-1 opacity-0 group-hover:opacity-100 sm:opacity-80 transition-opacity truncate max-w-full tabular-nums">
+                                {entry.amount >= 1000 ? `${Math.round(entry.amount / 1000)}k` : Math.round(entry.amount)}
+                              </span>
+
+                              <div
+                                style={{ height: `${heightPercent}%` }}
+                                className={`w-full rounded-t-md transition-all duration-200 group-hover:opacity-85 ${barBg}`}
                               />
 
-                              {/* Point Circle */}
-                              <circle
-                                cx={pt.x}
-                                cy={pt.y}
-                                r={isHovered ? 6 : 4}
-                                fill={isHovered ? "#ffffff" : colorHex}
-                                stroke={colorHex}
-                                strokeWidth={isHovered ? 3 : 2}
-                                className="transition-all duration-200"
-                              />
-
-                              {/* Amount Label */}
-                              <text
-                                x={pt.x}
-                                y={pt.y - 10}
-                                textAnchor="middle"
-                                fill={isHovered ? "#ffffff" : "#94a3b8"}
-                                fontSize={isHovered ? "11" : "9"}
-                                fontWeight={isHovered ? "bold" : "normal"}
-                                fontFamily="monospace"
-                                className="pointer-events-none transition-all"
-                              >
-                                {pt.entry.amount >= 1000
-                                  ? `${Math.round(pt.entry.amount / 1000)}k`
-                                  : Math.round(pt.entry.amount)}
-                              </text>
-
-                              {/* X Axis Month Label */}
-                              <text
-                                x={pt.x}
-                                y={svgHeight - 12}
-                                textAnchor="middle"
-                                fill="#94a3b8"
-                                fontSize="10"
-                                fontFamily="sans-serif"
-                                fontWeight={isHovered ? "bold" : "normal"}
-                                className="pointer-events-none"
-                              >
-                                {pt.entry.month.substring(2)}
-                              </text>
-                            </g>
+                              <span className="text-[11px] text-slate-500 mt-2 whitespace-nowrap font-medium rotate-[-25deg] origin-top-right">
+                                {formatShortMonth(entry.month)}
+                              </span>
+                            </div>
                           );
                         })}
-                      </svg>
-                    );
-                  })()}
-                </div>
-              ) : (
-                <div className="flex items-end gap-2 sm:gap-4 h-48 sm:h-56 pt-6 pb-2 px-1 overflow-x-auto no-scrollbar">
-                  {graphData.entries.map((entry) => {
-                    const maxVal = Math.max(graphData.maxEntry.amount, 1);
-                    const heightPercent = Math.max(
-                      Math.round((Math.abs(entry.amount) / maxVal) * 100),
-                      entry.amount > 0 ? 8 : 4,
-                    );
-
-                    const barColor =
-                      activeGraphMetric === "income"
-                        ? "bg-gradient-to-t from-emerald-600 to-emerald-400"
-                        : activeGraphMetric === "expense"
-                          ? "bg-gradient-to-t from-rose-600 to-rose-400"
-                          : activeGraphMetric === "investment"
-                            ? "bg-gradient-to-t from-indigo-600 to-indigo-400"
-                            : activeGraphMetric === "tithe"
-                              ? "bg-gradient-to-t from-indigo-500 to-indigo-300"
-                              : entry.amount >= 0
-                                ? "bg-gradient-to-t from-teal-600 to-teal-400"
-                                : "bg-gradient-to-t from-rose-700 to-rose-500";
-
-                    return (
-                      <div
-                        key={entry.month}
-                        className="flex-1 flex flex-col items-center justify-end h-full min-w-[45px] sm:min-w-[55px] group relative"
-                      >
-                        {/* Tooltip on Hover */}
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-8 bg-black/90 text-white text-[11px] font-mono px-2 py-0.5 rounded shadow pointer-events-none whitespace-nowrap z-20">
-                          {formatCurrency(entry.amount, settings.currency)}
-                        </div>
-
-                        {/* Amount over bar (on larger screen) */}
-                        <span className="text-[10px] font-mono text-zinc-400 mb-1 opacity-0 group-hover:opacity-100 sm:opacity-80 transition-opacity truncate max-w-full">
-                          {entry.amount >= 1000 ? `${Math.round(entry.amount / 1000)}k` : Math.round(entry.amount)}
-                        </span>
-
-                        {/* Bar */}
-                        <div
-                          style={{ height: `${heightPercent}%` }}
-                          className={`w-full rounded-t-lg transition-all duration-300 group-hover:brightness-125 ${barColor} shadow-md`}
-                        />
-
-                        {/* Month Label */}
-                        <span className="text-[11px] text-zinc-400 mt-2 whitespace-nowrap font-medium rotate-[-25deg] origin-top-right">
-                          {entry.month.substring(2)}
-                        </span>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             {/* Month-by-month Table Breakdown */}

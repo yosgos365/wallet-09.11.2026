@@ -66,6 +66,8 @@ export default function HistoryTab({
     return transactions.filter((t) => {
       if (filterType === "investment") {
         if (!t.isInvestment) return false;
+      } else if (filterType === "expense") {
+        if (t.type !== "expense" || t.isInvestment) return false;
       } else if (filterType !== "all" && t.type !== filterType) {
         return false;
       }
@@ -366,7 +368,9 @@ export default function HistoryTab({
                   const bgColor =
                     t.type === "income"
                       ? "bg-emerald-50   hover:bg-emerald-100  border-emerald-100  "
-                      : "bg-rose-50  hover:bg-rose-100  border-rose-100 ";
+                      : t.isInvestment
+                        ? "bg-indigo-50/70  hover:bg-indigo-100  border-indigo-100 "
+                        : "bg-rose-50  hover:bg-rose-100  border-rose-100 ";
 
                   return (
                     <tr
@@ -409,7 +413,9 @@ export default function HistoryTab({
                             className={`font-semibold text-base sm:text-lg truncate pb-0.5 ${
                               t.type === "income"
                                 ? "text-emerald-950"
-                                : "text-rose-950"
+                                : t.isInvestment
+                                  ? "text-indigo-950"
+                                  : "text-rose-950"
                             }
 `}
                             title={t.description}

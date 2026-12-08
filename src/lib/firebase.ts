@@ -51,26 +51,50 @@ export function handleFirestoreError(
 }
 
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({
+  prompt: "select_account",
+});
+
+let loginPromise: Promise<void> | null = null;
 
 export const loginWithGoogle = async () => {
-  try {
-    await signInWithPopup(auth, googleProvider);
-  } catch (error: any) {
-    console.error("Login failed", error);
-    if (error.code === 'auth/popup-blocked') {
-      throw new Error('החלונית נחסמה בדפדפן. אנא אפשר חלונות קופצים (Popups) או פתח את האפליקציה בכרטיסייה חדשה.');
-    }
-    if (error.code === 'auth/unauthorized-domain') {
-      throw new Error(`דומיין לא מורשה (${window.location.hostname}). יש להוסיף דומיין זה ב-Firebase Console -> Authentication -> Settings -> Authorized domains.`);
-    }
-    if (error.code === 'auth/operation-not-allowed') {
-      throw new Error('התחברות עם Google אינה מופעלת עדיין בפרויקט. יש להפעיל את Google ב-Firebase Console -> Authentication -> Sign-in method.');
-    }
-    if (error.code === 'auth/popup-closed-by-user') {
-      throw new Error('חלונית ההתחברות נסגרה לפני השלמת הפעולה.');
-    }
-    throw new Error(error.message || 'שגיאה בהתחברות, נסה שנית.');
+  if (loginPromise) {
+    return loginPromise;
   }
+
+  loginPromise = (async () => {
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (error: any) {
+      if (error.code === "auth/cancelled-popup-request") {
+        throw new Error("בקשת ההתחברות בוטלה מכיוון שנפתחה חלונית נוספת. אנא נסה שוב.");
+      }
+      if (error.code === "auth/popup-closed-by-user") {
+        throw new Error("חלונית ההתחברות נסגרה לפני השלמת הפעולה.");
+      }
+      console.error("Login failed", error);
+      if (error.code === "auth/popup-blocked") {
+        throw new Error(
+          "החלונית נחסמה בדפדפן. אנא אפשר חלונות קופצים (Popups) או פתח את האפליקציה בכרטיסייה חדשה.",
+        );
+      }
+      if (error.code === "auth/unauthorized-domain") {
+        throw new Error(
+          `דומיין לא מורשה (${window.location.hostname}). יש להוסיף דומיין זה ב-Firebase Console -> Authentication -> Settings -> Authorized domains.`,
+        );
+      }
+      if (error.code === "auth/operation-not-allowed") {
+        throw new Error(
+          "התחברות עם Google אינה מופעלת עדיין בפרויקט. יש להפעיל את Google ב-Firebase Console -> Authentication -> Sign-in method.",
+        );
+      }
+      throw new Error(error.message || "שגיאה בהתחברות, נסה שנית.");
+    } finally {
+      loginPromise = null;
+    }
+  })();
+
+  return loginPromise;
 };
 
 export const logout = async () => {

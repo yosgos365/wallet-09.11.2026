@@ -66,13 +66,14 @@ export default function Dashboard() {
     setActiveTab("history");
   };
   if (loadingT || loadingP || loadingI || loadingF) {
-    return;
-    <div
-      className="min-h-screen flex items-center justify-center bg-zinc-50  font-sans"
-      dir="rtl"
-    >
-      טוען נתונים מאובטחים מול השרת...
-    </div>;
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center bg-zinc-50  font-sans"
+        dir="rtl"
+      >
+        טוען נתונים מאובטחים מול השרת...
+      </div>
+    );
   }
 
   const hasPockets = pockets.length > 0;
